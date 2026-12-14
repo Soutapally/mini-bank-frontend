@@ -1,24 +1,41 @@
+
 import PageHeader from '../components/common/PageHeader'
 import Card from '../components/common/Card'
 import DataTable from '../components/common/DataTable'
 import { useNavigate } from 'react-router-dom'
 import { useApp } from '../context/appContext'
+import { getUser } from '../api/client'
 import { ALL_PERMISSIONS } from '../data/mockData'
 
-/* Inline SVG icons (same as UserTable) */
 const EditIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-    strokeLinejoin="round" aria-hidden="true">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <path d="M12 20h9" />
     <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z" />
   </svg>
 )
 
 const DeleteIcon = () => (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
-    stroke="currentColor" strokeWidth="2" strokeLinecap="round"
-    strokeLinejoin="round" aria-hidden="true">
+  <svg
+    width="16"
+    height="16"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
     <polyline points="3 6 5 6 21 6" />
     <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
     <path d="M10 11v6" />
@@ -27,14 +44,13 @@ const DeleteIcon = () => (
   </svg>
 )
 
-const iconBtn = (color, disabled) => ({
+const iconBtn = (color) => ({
   background: 'none',
   border: '1px solid #d8e3f5',
   borderRadius: 6,
   padding: 6,
-  cursor: disabled ? 'not-allowed' : 'pointer',
+  cursor: 'pointer',
   color,
-  opacity: disabled ? 0.4 : 1,
   display: 'inline-flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -44,12 +60,25 @@ export default function RolesPermissions() {
   const navigate = useNavigate()
   const { roles = [], deleteRole } = useApp()
 
+  const user = getUser()
+  const roleName = String(
+    user?.role || user?.role_name || ''
+  ).trim().toLowerCase()
+
+  const isSuperAdmin = roleName === 'super admin'
+  const isAdmin = roleName === 'admin'
+
   const getPermissionCount = (role) =>
     (role.permissions || []).length
 
   const handleDeleteRole = async (role) => {
+    if (!isSuperAdmin) {
+      alert('You do not have permission to delete roles.')
+      return
+    }
+
     if (role.name === 'Super Admin') {
-      alert('Super Admin cannot be deleted')
+      alert('Super Admin cannot be deleted.')
       return
     }
 
@@ -71,7 +100,7 @@ export default function RolesPermissions() {
   }
 
   const roleRows = roles.map((role) => {
-    const isSuperAdmin = role.name === 'Super Admin'
+    const isProtectedRole = role.name === 'Super Admin'
 
     return [
       <span
@@ -96,25 +125,39 @@ export default function RolesPermissions() {
       >
         <button
           type="button"
-          title="Edit role"
+          title={
+            isProtectedRole
+              ? 'Super Admin role is protected'
+              : 'Edit role and permissions'
+          }
           aria-label={`Edit ${role.name}`}
-          style={iconBtn('#1a56db', isSuperAdmin)}
-          disabled={isSuperAdmin}
+          style={{
+            ...iconBtn('#1a56db'),
+            opacity: isProtectedRole ? 0.4 : 1,
+            cursor: isProtectedRole ? 'not-allowed' : 'pointer',
+          }}
+          disabled={isProtectedRole}
           onClick={() => navigate(`/roles/edit/${role.id}`)}
         >
           <EditIcon />
         </button>
 
-        <button
-          type="button"
-          title="Delete role"
-          aria-label={`Delete ${role.name}`}
-          style={iconBtn('#d93025', isSuperAdmin)}
-          disabled={isSuperAdmin}
-          onClick={() => handleDeleteRole(role)}
-        >
-          <DeleteIcon />
-        </button>
+        {isSuperAdmin && (
+          <button
+            type="button"
+            title="Delete role"
+            aria-label={`Delete ${role.name}`}
+            style={{
+              ...iconBtn('#d93025'),
+              opacity: isProtectedRole ? 0.4 : 1,
+              cursor: isProtectedRole ? 'not-allowed' : 'pointer',
+            }}
+            disabled={isProtectedRole}
+            onClick={() => handleDeleteRole(role)}
+          >
+            <DeleteIcon />
+          </button>
+        )}
       </div>,
     ]
   })
@@ -124,15 +167,17 @@ export default function RolesPermissions() {
       <PageHeader
         breadcrumb="Administration"
         title="Roles & Permissions"
-        subtitle="Manage saved roles and their permissions"
+        subtitle="View roles and manage existing role permissions"
         actions={
-          <button
-            type="button"
-            className="btn p"
-            onClick={() => navigate('/roles/add')}
-          >
-            + Add Role
-          </button>
+          isSuperAdmin ? (
+            <button
+              type="button"
+              className="btn p"
+              onClick={() => navigate('/roles/add')}
+            >
+              + Add Role
+            </button>
+          ) : null
         }
       />
 
@@ -161,7 +206,7 @@ export default function RolesPermissions() {
               textAlign: 'center',
             }}
           >
-            No roles found. Click Add Role to create one.
+            No roles found.
           </p>
         )}
       </Card>

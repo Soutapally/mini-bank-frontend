@@ -11,11 +11,17 @@ export default function Header({ onMenu }) {
     .slice(0, 2)
     .toUpperCase()
 
-  const isSuperAdmin = user?.role === 'Super Admin'
+  const role = String(
+    user?.role || user?.role_name || ''
+  ).trim().toLowerCase()
+
+  const isSuperAdmin = role === 'super admin'
+  const isAdmin = role === 'admin'
 
   return (
     <header className="topbar">
       <button
+        type="button"
         className="btn menu-btn s"
         onClick={onMenu}
       >
@@ -35,13 +41,19 @@ export default function Header({ onMenu }) {
         </span>
       )}
 
+      {isAdmin && (
+        <span className="bd">
+          Admin
+        </span>
+      )}
+
       <div className="hm" style={{ textAlign: 'right' }}>
         <div className="b">
           {user?.name || 'User'}
         </div>
 
         <div className="sm mu">
-          {user?.role || 'Unassigned'}
+          {user?.role || user?.role_name || 'Unassigned'}
         </div>
       </div>
 

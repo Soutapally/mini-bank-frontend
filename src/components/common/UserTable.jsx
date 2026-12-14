@@ -4,8 +4,8 @@ import FilterBar from './FilterBar'
 import DataTable from './DataTable'
 import Badge from './Badge'
 import { useApp } from '../../context/appContext'
+import { getUser } from '../../api/client'
 
-/* Inline SVG icons (no extra package needed) */
 const EditIcon = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
     stroke="currentColor" strokeWidth="2" strokeLinecap="round"
@@ -40,17 +40,33 @@ const iconBtn = (color, disabled) => ({
   justifyContent: 'center',
 })
 
-export default function UserTable({
-  users = [],
-  placeholder,
-  onEdit,
-}) {
-  const { toggleUser, deleteUser } = useApp()
+export default function UserTable({ users = [], placeholder, onEdit }) {
+  const { toggleUser, deleteUser, can } = useApp()
+
+  const currentUser = getUser()
+ const currentRole = String(
+  currentUser?.role || currentUser?.role_name || ''
+).trim().toLowerCase()
+
+const isSuperAdminUser = currentRole === 'super admin'
+const isAdminUser = currentRole === 'admin'
+
+const hasFullUserAccess = isSuperAdminUser
 
   const [q, setQ] = useState('')
   const [status, setStatus] = useState('All statuses')
 
   const filtered = users.filter((u) => {
+    const isCustomer =
+      String(u.user_type || 'Staff').toLowerCase() === 'customer'
+
+  const canViewRecord = hasFullUserAccess || (
+  isCustomer
+    ? can('View Customers')
+    : can('View Users')
+)
+    if (!canViewRecord) return false
+
     const matchesStatus =
       status === 'All statuses' || u.status === status
 
@@ -69,13 +85,19 @@ export default function UserTable({
     )
 
     if (!confirmed) return
-
     await deleteUser(user.id)
   }
 
   const rows = filtered.map((u) => {
     const isSuperAdmin = u.role === 'Super Admin'
+    const isCustomer =
+      String(u.user_type || 'Staff').toLowerCase() === 'customer'
 
+    const canEditRecord = isSuperAdminUser || (
+  isCustomer
+    ? can('Edit Customers')
+    : can('Edit Users')
+)
     return [
       u.code || `U-${u.id}`,
 
@@ -83,6 +105,8 @@ export default function UserTable({
         <b>{u.name}</b>
         <div className="sm mu">{u.email}</div>
       </>,
+
+      isCustomer ? 'Customer' : 'Staff',
 
       u.mobile || '—',
 
@@ -96,36 +120,41 @@ export default function UserTable({
           gap: 8,
         }}
       >
-        <button
-          type="button"
-          title="Edit user"
-          aria-label={`Edit ${u.name}`}
-          style={iconBtn('#1a56db', isSuperAdmin)}
-          onClick={() => onEdit?.(u)}
-          disabled={isSuperAdmin}
-        >
-          <EditIcon />
-        </button>
+        {canEditRecord && (
+          <>
+            <button
+              type="button"
+              title="Edit user"
+              aria-label={`Edit ${u.name}`}
+              style={iconBtn('#1a56db', isSuperAdmin)}
+              onClick={() => onEdit?.(u)}
+              disabled={isSuperAdmin}
+            >
+              <EditIcon />
+            </button>
 
-        <button
-          type="button"
-          className="btn s"
-          onClick={() => toggleUser(u.id)}
-          disabled={isSuperAdmin}
-        >
-          {u.status === 'Active' ? 'Deactivate' : 'Activate'}
-        </button>
+            <button
+              type="button"
+              className="btn s"
+              onClick={() => toggleUser(u.id)}
+              disabled={isSuperAdmin}
+            >
+              {u.status === 'Active' ? 'Deactivate' : 'Activate'}
+            </button>
+          </>
+        )}
 
-        <button
-          type="button"
-          title="Delete user"
-          aria-label={`Delete ${u.name}`}
-          style={iconBtn('#d93025', isSuperAdmin)}
-          onClick={() => handleDelete(u)}
-          disabled={isSuperAdmin}
-        >
-          <DeleteIcon />
-        </button>
+        {isSuperAdminUser && !isSuperAdmin && (
+          <button
+            type="button"
+            title="Delete user"
+            aria-label={`Delete ${u.name}`}
+            style={iconBtn('#d93025', false)}
+            onClick={() => handleDelete(u)}
+          >
+            <DeleteIcon />
+          </button>
+        )}
       </div>,
     ]
   })
@@ -144,6 +173,7 @@ export default function UserTable({
         columns={[
           'ID',
           'Name',
+          'User Type',
           'Mobile',
           'Status',
           'Actions',

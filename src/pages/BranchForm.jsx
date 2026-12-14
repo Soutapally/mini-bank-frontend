@@ -1,3 +1,4 @@
+
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../components/common/PageHeader'
@@ -8,11 +9,22 @@ export default function BranchForm() {
   const navigate = useNavigate()
   const { addBranch } = useApp()
 
-  const [form, setForm] = useState({ name: '', area: '', district: '' })
+  const [form, setForm] = useState({
+    name: '',
+    address: '',
+    contactNumber: '',
+    area: '',
+    taluk: '',
+    district: '',
+  })
+
   const [saving, setSaving] = useState(false)
 
   const setField = (key) => (e) =>
-    setForm((prev) => ({ ...prev, [key]: e.target.value }))
+    setForm((prev) => ({
+      ...prev,
+      [key]: e.target.value,
+    }))
 
   const submit = async (e) => {
     e.preventDefault()
@@ -28,7 +40,10 @@ export default function BranchForm() {
     try {
       const ok = await addBranch({
         name: form.name.trim(),
+        address: form.address.trim(),
+        contactNumber: form.contactNumber.trim(),
         area: form.area.trim(),
+        taluk: form.taluk.trim(),
         district: form.district.trim(),
       })
 
@@ -84,12 +99,40 @@ export default function BranchForm() {
               />
             </div>
 
+            <div className="f" style={{ gridColumn: '1 / -1' }}>
+              <label>Address</label>
+              <input
+                value={form.address}
+                onChange={setField('address')}
+                placeholder="Enter branch address"
+              />
+            </div>
+
             <div className="f">
-              <label>Village / area</label>
+              <label>Contact Number</label>
+              <input
+                type="tel"
+                value={form.contactNumber}
+                onChange={setField('contactNumber')}
+                placeholder="Enter contact number"
+              />
+            </div>
+
+            <div className="f">
+              <label>Village / Area</label>
               <input
                 value={form.area}
                 onChange={setField('area')}
                 placeholder="Enter village or area"
+              />
+            </div>
+
+            <div className="f">
+              <label>Taluk</label>
+              <input
+                value={form.taluk}
+                onChange={setField('taluk')}
+                placeholder="Enter taluk"
               />
             </div>
 

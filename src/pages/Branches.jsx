@@ -26,20 +26,32 @@ export default function Branches() {
   )
 
   const rows = filtered.map((branch) => {
-    const staffCount = users.filter(
-      (user) => Number(user.branchId) === Number(branch.id)
+    // Count each user once per branch using the assignment array.
+    const calculatedStaffCount = users.filter((user) =>
+      (user.branchIds || []).some(
+        (id) => Number(id) === Number(branch.id)
+      )
     ).length
+
+    // Prefer the count returned by the branches API.
+    const staffCount =
+      branch.staff !== undefined && branch.staff !== null
+        ? Number(branch.staff)
+        : calculatedStaffCount
 
     return [
       branch.code || '—',
-      <b>{branch.name}</b>,
+      <b key={`name-${branch.id}`}>{branch.name}</b>,
       branch.area || '—',
       branch.district || '—',
       HQ,
       staffCount,
       branch.opened || '—',
-      <Badge>{branch.status || 'Active'}</Badge>,
+      <Badge key={`status-${branch.id}`}>
+        {branch.status || 'Active'}
+      </Badge>,
       <button
+        key={`manage-${branch.id}`}
         type="button"
         className="btn p s"
         onClick={() => navigate(`/manageusers/${branch.id}`)}

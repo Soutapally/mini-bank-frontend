@@ -1,55 +1,155 @@
 
 import { useState, useCallback, useEffect } from 'react'
 import { AppContext } from './appContext'
-import { api } from '../api/client'
+import { api, getUser  } from '../api/client'
 
 export default function AppProvider({ children }) {
   const [branches, setBranches] = useState([])
+  const [financialYears, setFinancialYears] = useState([])
   const [users, setUsers] = useState([])
   const [roles, setRoles] = useState([])
   const [rolePerms, setRolePerms] = useState({})
   const [loading, setLoading] = useState(true)
   const [toast, setToast] = useState(null)
+const [myPermissions, setMyPermissions] = useState([])
+const [assets, setAssets] = useState([])
+// Liability state
+const [liabilities, setLiabilities] = useState([])
 
   const showToast = useCallback((msg, type = 'ok') => {
     setToast({ msg, type })
     setTimeout(() => setToast(null), 2600)
   }, [])
 
+ const loadMyPermissions = useCallback(async () => {
+  try {
+    const result = await api('/my-permissions')
+    const permissions = result.permissions || []
+    setMyPermissions(permissions)
+    return permissions
+  } catch (error) {
+    console.error('Failed to load permissions:', error)
+    setMyPermissions([])
+    return []
+  }
+}, [])
+
+const can = useCallback(
+  (permission) => myPermissions.includes(permission),
+  [myPermissions]
+)
+
   const loadBranches = useCallback(async () => {
-    setBranches(await api('/branches'))
+    try {
+      const data = await api('/branches')
+      setBranches(Array.isArray(data) ? data : data.branches || [])
+    } catch (error) {
+      console.error('Failed to load branches:', error)
+      setBranches([])
+    }
   }, [])
 
   const loadUsers = useCallback(async () => {
-    setUsers(await api('/users'))
-  }, [])
+    try {
+      const data = await api('/users')
+      const userList = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.users)
+          ? data.users
+          : []
 
-  // Load saved roles and their assigned permissions from the database
+      setUsers(userList)
+      console.log('Users loaded:', userList.length, userList)
+    } catch (error) {
+      console.error('Failed to load users:', error)
+      showToast(error.message || 'Failed to load users', 'er')
+    }
+  }, [showToast])
+
   const loadRoles = useCallback(async () => {
-    const data = await api('/roles')
-    const loadedRoles = data.roles || []
+    try {
+      const data = await api('/roles')
+      const roleList = Array.isArray(data?.roles)
+        ? data.roles
+        : Array.isArray(data)
+          ? data
+          : []
 
-    setRoles(loadedRoles)
+      setRoles(roleList)
 
-    setRolePerms(
-      Object.fromEntries(
-        loadedRoles.map((r) => [
-          r.name,
-          r.permissions || [],
+      // Store each role's assigned permissions by role name.
+      const permissionsByRole = Object.fromEntries(
+        roleList.map((role) => [
+          role.name,
+          Array.isArray(role.permissions) ? role.permissions : [],
         ])
       )
-    )
-  }, [])
 
-  useEffect(() => {
-    Promise.all([
-      loadBranches(),
-      loadUsers(),
-      loadRoles(),
-    ])
-      .catch((e) => showToast(e.message, 'er'))
-      .finally(() => setLoading(false))
-  }, [loadBranches, loadUsers, loadRoles, showToast])
+      setRolePerms(permissionsByRole)
+      console.log('Roles loaded:', roleList.length, roleList)
+    } catch (error) {
+      console.error('Failed to load roles:', error)
+      showToast(error.message || 'Failed to load roles', 'er')
+    }
+  }, [showToast])
+
+useEffect(() => {
+  const loadInitialData = async () => {
+    try {
+      const permissions = await loadMyPermissions()
+
+      const user = getUser()
+
+      const role = String(
+        user?.role || user?.role_name || ''
+      ).trim().toLowerCase()
+
+      const isSuperAdmin = role === 'super admin'
+      const isAdmin = role === 'admin'
+
+      const canAccessUsers = [
+        'View Users',
+        'Create Users',
+        'Edit Users',
+        'View Customers',
+        'Create Customers',
+        'Edit Customers',
+      ].some((permission) => permissions.includes(permission))
+
+      const tasks = []
+
+      // Branches API is Super Admin only
+      if (isSuperAdmin) {
+  tasks.push(loadBranches())
+  tasks.push(loadFinancialYears())
+}
+
+      // Roles API is Admin and Super Admin
+      if (isAdmin || isSuperAdmin) {
+        tasks.push(loadRoles())
+      }
+
+      // Users API is Admin and Super Admin
+      // Other roles can access it only with relevant permissions
+      if (isAdmin || isSuperAdmin || canAccessUsers) {
+        tasks.push(loadUsers())
+      }
+
+      await Promise.all(tasks)
+    } catch (error) {
+      console.error('Initial data loading error:', error)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  loadInitialData()
+}, [
+  loadMyPermissions,
+  loadBranches,
+  loadRoles,
+  loadUsers,
+])
 
   const addBranch = async (form) => {
     try {
@@ -67,6 +167,7 @@ export default function AppProvider({ children }) {
     }
   }
 
+
 const addUser = async (form) => {
   try {
     const result = await api('/users', {
@@ -75,12 +176,11 @@ const addUser = async (form) => {
         name: form.name,
         email: form.email,
         mobile: form.mobile,
-        password: form.password,
-        confirmPassword: form.confirmPassword,
+        user_type: form.user_type, // IMPORTANT
+        password: form.password || undefined,
+        confirmPassword: form.confirmPassword || undefined,
       },
     })
-
-    console.log('User creation response:', result)
 
     await Promise.all([
       loadUsers(),
@@ -95,6 +195,7 @@ const addUser = async (form) => {
     return false
   }
 }
+
 
   const addRole = async (form) => {
     try {
@@ -293,6 +394,199 @@ const saveBranchMembers = async (branchId, members) => {
     }
   }
 
+
+const loadFinancialYears = useCallback(async () => {
+  try {
+    const data = await api('/financial-years')
+    setFinancialYears(
+      Array.isArray(data) ? data : data.financialYears || []
+    )
+  } catch (error) {
+    console.error('Failed to load financial years:', error)
+    showToast(error.message, 'er')
+  }
+}, [showToast])
+
+const addFinancialYear = async (form) => {
+  try {
+    const result = await api('/financial-years', {
+      method: 'POST',
+      body: form,
+    })
+
+    await loadFinancialYears()
+    showToast(result.message || 'Financial year created')
+    return true
+  } catch (error) {
+    showToast(error.message, 'er')
+    return false
+  }
+}
+
+const updateFinancialYear = async (id, form) => {
+  try {
+    const result = await api(`/financial-years/${id}`, {
+      method: 'PUT',
+      body: form,
+    })
+
+    await loadFinancialYears()
+    showToast(result.message || 'Financial year updated')
+    return true
+  } catch (error) {
+    showToast(error.message, 'er')
+    return false
+  }
+}
+
+
+// ================= ASSETS =================
+
+// Load assets, optionally filtered by category
+const loadAssets = useCallback(async (category) => {
+  try {
+    const query = category
+      ? `?category=${encodeURIComponent(category)}`
+      : ''
+
+    const data = await api(`/assets${query}`)
+
+    setAssets(
+      Array.isArray(data) ? data : data.assets || []
+    )
+  } catch (error) {
+    console.error('Failed to load assets:', error)
+    showToast(error.message || 'Failed to load assets', 'er')
+  }
+}, [showToast])
+
+// Create asset
+const addAsset = async (form) => {
+  try {
+    const result = await api('/assets', {
+      method: 'POST',
+      body: form,
+    })
+
+    await loadAssets(form.category)
+
+    showToast(result.message || 'Asset created successfully')
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to create asset', 'er')
+    return false
+  }
+}
+
+// Update asset
+const updateAsset = async (id, form) => {
+  try {
+    const result = await api(`/assets/${id}`, {
+      method: 'PUT',
+      body: form,
+    })
+
+    await loadAssets(form.category)
+
+    showToast(result.message || 'Asset updated successfully')
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to update asset', 'er')
+    return false
+  }
+}
+
+// Delete asset
+const deleteAsset = async (id, category) => {
+  try {
+    const result = await api(`/assets/${id}`, {
+      method: 'DELETE',
+    })
+
+    await loadAssets(category)
+
+    showToast(result.message || 'Asset deleted successfully')
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to delete asset', 'er')
+    return false
+  }
+}
+
+
+// Load liabilities
+const loadLiabilities = useCallback(async (category) => {
+  try {
+    const query = category
+      ? `?category=${encodeURIComponent(category)}`
+      : ''
+
+    const data = await api(`/liabilities${query}`)
+
+    setLiabilities(
+      Array.isArray(data) ? data : data.liabilities || []
+    )
+  } catch (error) {
+    console.error('Failed to load liabilities:', error)
+    showToast(error.message || 'Failed to load liabilities', 'er')
+  }
+}, [showToast])
+
+// Add liability
+const addLiability = async (form) => {
+  try {
+    const result = await api('/liabilities', {
+      method: 'POST',
+      body: form,
+    })
+
+    await loadLiabilities(form.category)
+    showToast(result.message || 'Liability created successfully')
+
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to create liability', 'er')
+    return false
+  }
+}
+
+// Update liability
+const updateLiability = async (id, form) => {
+  try {
+    const result = await api(`/liabilities/${id}`, {
+      method: 'PUT',
+      body: form,
+    })
+
+    await loadLiabilities(form.category)
+    showToast(result.message || 'Liability updated successfully')
+
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to update liability', 'er')
+    return false
+  }
+}
+
+// Delete liability
+const deleteLiability = async (id, category) => {
+  try {
+    const result = await api(`/liabilities/${id}`, {
+      method: 'DELETE',
+    })
+
+    await loadLiabilities(category)
+    showToast(result.message || 'Liability deleted successfully')
+
+    return true
+  } catch (error) {
+    showToast(error.message || 'Failed to delete liability', 'er')
+    return false
+  }
+}
+
+
+
   return (
     <AppContext.Provider
       value={{
@@ -314,6 +608,23 @@ const saveBranchMembers = async (branchId, members) => {
         showToast,
         updateUser,
         deleteUser,
+        myPermissions,
+        can,
+        loadMyPermissions,
+        financialYears,
+loadFinancialYears,
+addFinancialYear,
+updateFinancialYear,
+assets,
+loadAssets,
+addAsset,
+updateAsset,
+deleteAsset,
+liabilities,
+loadLiabilities,
+addLiability,
+updateLiability,
+deleteLiability,
       }}
     >
       {loading ? (
